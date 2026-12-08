@@ -19,13 +19,16 @@ export function DocumentPaper({
   renderBelow,
   renderAside,
   questionRef,
+  onToggleStrike,
   className = "font-paper text-[17px] leading-relaxed text-slate-900",
 }: {
   /** Text style of the sheet (the exam's A4 pages use the paper's own size). */
   className?: string;
   blocks: PaperBlock[];
-  /** The Option Bank as this student sees it; `used` entries are crossed out. */
+  /** The Option Bank as this student sees it; `used` entries are the ones the student struck out. */
   bank?: Array<{ code: string; label: string; used?: boolean }>;
+  /** Exam: tapping a bank entry strikes it out (or back in). */
+  onToggleStrike?: (code: string) => void;
   renderSlot: (questionId: string) => ReactNode;
   renderBelow?: (block: QuestionBlock) => ReactNode;
   /** Back office: an editor beside each question. */
@@ -37,7 +40,7 @@ export function DocumentPaper({
     <div className={className}>
       {blocks.map((block, i) => {
         if (block.t === "html") return <Html key={i} html={block.html} renderSlot={renderSlot} />;
-        if (block.t === "bank") return <BankTable key={i} bank={bank ?? []} />;
+        if (block.t === "bank") return <BankTable key={i} bank={bank ?? []} onToggle={onToggleStrike} />;
         qIndex++;
         const index = qIndex;
         const question = (
@@ -79,13 +82,21 @@ function Html({ html, renderSlot }: { html: string; renderSlot: (id: string) => 
   );
 }
 
-function BankTable({ bank }: { bank: Array<{ code: string; label: string; used?: boolean }> }) {
+function BankTable({ bank, onToggle }: { bank: Array<{ code: string; label: string; used?: boolean }>; onToggle?: (code: string) => void }) {
   return (
     <div className="my-3 rounded border border-slate-400 p-3">
       <div className="mb-2 text-center font-bold">คลังตัวเลือก (Option Bank)</div>
       <div className="grid grid-cols-1 gap-x-6 gap-y-0.5 sm:grid-cols-2 lg:grid-cols-3">
         {bank.map((b) => (
-          <div key={b.code} className={`flex gap-2 ${b.used ? "text-slate-400 line-through" : ""}`}>
+          <div
+            key={b.code}
+            {...(onToggle
+              ? { role: "button", tabIndex: 0, title: b.used ? "แตะเพื่อยกเลิกการขีดฆ่า" : "แตะเพื่อขีดฆ่า", onClick: () => onToggle(b.code) }
+              : {})}
+            className={`flex gap-2 ${onToggle ? "cursor-pointer select-none rounded hover:bg-black/[0.04]" : ""} ${
+              b.used ? "text-slate-400 line-through decoration-red-700/70 decoration-2" : ""
+            }`}
+          >
             <span className="w-16 shrink-0 font-bold">[{b.code}]</span>
             <span>{b.label}</span>
           </div>

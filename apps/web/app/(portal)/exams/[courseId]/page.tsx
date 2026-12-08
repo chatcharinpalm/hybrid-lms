@@ -61,9 +61,9 @@ export default function CourseExamsPage() {
     <div className="space-y-8 py-2">
       <Link
         href={myRoom ? `/exams?room=${encodeURIComponent(myRoom)}` : "/exams"}
-        className="inline-flex items-center gap-1 text-sm text-[#e8b64c]/80 hover:text-[#ffd98a]"
+        className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#e8b64c]/60 bg-[#e8b64c]/10 px-4 py-2 text-base font-bold text-[#ffd98a] hover:bg-[#e8b64c]/25"
       >
-        <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+        <span className="material-symbols-outlined text-2xl">arrow_back</span>
         เลือกรายวิชาอื่น
       </Link>
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { byChapter, chapterNumber } from "@/lib/chapterOrder";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
@@ -183,8 +184,13 @@ export default function AdminMonitorHubPage() {
   const [loading, setLoading] = useState(true);
   // The course in view ("all" = every course); remembered on this computer.
   const [courseId, setCourseIdState] = useState("all");
+  // Inside one course: the chapters in view, several at once when several are being sat (empty = every chapter).
+  const [chapters, setChapters] = useState<string[]>([]);
+  const toggleChapter = (k: string) =>
+    setChapters((list) => (k === "all" ? [] : list.includes(k) ? list.filter((x) => x !== k) : [...list, k]));
   const setCourseId = (id: string) => {
     setCourseIdState(id);
+    setChapters([]);
     try {
       localStorage.setItem(COURSE_KEY, id);
     } catch {}
@@ -234,6 +240,20 @@ export default function AdminMonitorHubPage() {
   const withExams = courses.filter((c) => exams.some((e) => e.courseId === c.id));
   const current = withExams.some((c) => c.id === courseId) ? courseId : "all";
   const shown = withExams.filter((c) => current === "all" || c.id === current);
+  const chapterKey = (title: string) => {
+    const n = chapterNumber(title);
+    return n === null ? "other" : String(n);
+  };
+  // Chapter tabs for the chosen course, บทที่ 1 first.
+  const chapterTabs =
+    current === "all"
+      ? []
+      : [...new Set(exams.filter((e) => e.courseId === current).sort(byChapter).map((e) => chapterKey(e.title)))];
+  const picked = chapters.filter((k) => chapterTabs.includes(k));
+  const examsOf = (id: string) =>
+    exams
+      .filter((ex) => ex.courseId === id && (current === "all" || picked.length === 0 || picked.includes(chapterKey(ex.title))))
+      .sort(byChapter);
 
   return (
     <div className="space-y-6">
@@ -287,6 +307,35 @@ export default function AdminMonitorHubPage() {
             })}
           </div>
 
+          {chapterTabs.length > 1 && (
+            <div className="-mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-outline-variant/30 bg-surface-container p-1.5">
+              {["all", ...chapterTabs].map((k) => {
+                const list = exams.filter((e) => e.courseId === current && (k === "all" || chapterKey(e.title) === k));
+                const open = list.filter((e) => e.status === "OPEN").length;
+                const active = k === "all" ? picked.length === 0 : picked.includes(k);
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => toggleChapter(k)}
+                    aria-pressed={active}
+                    className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold ${
+                      active ? "bg-primary text-on-primary" : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                    }`}
+                  >
+                    {k !== "all" && (
+                      <span className="material-symbols-outlined text-base">{active ? "check_box" : "check_box_outline_blank"}</span>
+                    )}
+                    {k === "all" ? "ทุกบท" : k === "other" ? "อื่น ๆ" : `บทที่ ${k}`}
+                    <span className={`rounded-full px-1.5 text-[11px] ${active ? "bg-black/20" : "bg-surface-container-highest"}`}>{list.length}</span>
+                    {open > 0 && <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" title={`เปิดสอบ ${open}`} />}
+                  </button>
+                );
+              })}
+              <span className="ml-auto px-2 text-[11px] text-on-surface-variant">กดเลือกได้หลายบทพร้อมกัน</span>
+            </div>
+          )}
+
           {shown.map((course) => (
             <section key={course.id} className="space-y-3">
               <h3 className="flex items-center gap-2 border-b border-outline-variant/30 pb-2 text-sm font-bold text-on-surface">
@@ -294,7 +343,7 @@ export default function AdminMonitorHubPage() {
                 {course.title}
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {exams.filter((ex) => ex.courseId === course.id).map((ex) => (
+                {examsOf(course.id).map((ex) => (
                   <div
                     key={ex.id}
                     className={`p-5 rounded-xl bg-surface-container border flex flex-col gap-3 ${

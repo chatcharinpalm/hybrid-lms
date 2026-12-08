@@ -2,6 +2,7 @@ import type { Role } from "../constants";
 import { prisma } from "../prisma";
 import { ExamRuleError, gradeAndSubmit } from "./examSession.service";
 import { readSections, writeSections } from "./examRooms";
+import { byChapter } from "../utils/chapterOrder";
 
 /**
  * Back-office controls over a running exam. Every action is written to
@@ -127,6 +128,8 @@ export async function liveSummary(actor: StaffActor) {
     select: { id: true, title: true, courseId: true, sections: true, durationMinutes: true, updatedAt: true, course: { select: { title: true } } },
     orderBy: { title: "asc" },
   });
+  // Course by course, each in chapter order.
+  exams.sort((a, b) => a.course.title.localeCompare(b.course.title, "th") || byChapter(a, b));
   return Promise.all(
     exams.map(async (e) => {
       const rooms = readSections(e.sections);

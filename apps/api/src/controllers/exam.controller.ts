@@ -11,6 +11,7 @@ import { readSections, roomAllowed } from "../services/examRooms";
 import { sanitizePaperHtml, type PaperBlock } from "../services/paperDocument";
 import type { DrawRule } from "../services/draw";
 import type { Prisma } from "@prisma/client";
+import { byChapter } from "../utils/chapterOrder";
 
 const createExamSchema = z.object({
   courseId: z.string().uuid(),
@@ -336,6 +337,7 @@ export async function listExamsForCourse(req: Request, res: Response) {
     orderBy: { createdAt: "desc" },
     include: { _count: { select: { questions: true } } },
   });
+  exams.sort(byChapter);
   // Students see only the exams set for their own room, and only the ones the proctor has opened.
   const mine = staff ? exams : (await forMyRoom(req, exams)).filter((e) => e.status === "OPEN");
   return res.json(mine.map((e) => ({ ...e, sections: readSections(e.sections) })));

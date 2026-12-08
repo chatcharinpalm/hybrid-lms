@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { isStaff, storeSession, type Role } from "@/lib/auth";
 import { LoginBackdrop } from "@/components/login/LoginBackdrop";
-import { programTheme } from "@/lib/program";
 
 interface LoginResponse {
   accessToken: string;
@@ -67,18 +66,6 @@ function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [courses, setCourses] = useState<CourseInstructor[]>([]);
-  // Students first pick their programme (CED / TCT); the form below is that programme's.
-  const [programs, setPrograms] = useState<Array<{ code: string; rooms: string[] }> | null>(null);
-  const [program, setProgram] = useState<string | null>(null);
-  const choosing = !teacherMode && !!programs && programs.length > 1 && !program;
-  const theme = programTheme(program);
-
-  useEffect(() => {
-    apiFetch<Array<{ code: string; rooms: string[] }>>("/api/students/programs")
-      .then(setPrograms)
-      .catch(() => setPrograms([]));
-  }, []);
-
   useEffect(() => {
     Promise.all(
       FEATURED_COURSE_CODES.map((code) =>
@@ -95,7 +82,7 @@ function LoginForm() {
     try {
       const data = await apiFetch<LoginResponse>("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify(teacherMode ? { email, password } : { studentCode, password, program: program ?? undefined }),
+        body: JSON.stringify(teacherMode ? { email, password } : { studentCode, password }),
       });
       const session = {
         accessToken: data.accessToken,
@@ -183,73 +170,8 @@ function LoginForm() {
             <p className="text-center text-[13px] text-[#ffd9b0]/60">
               {teacherMode
                 ? "เข้าสู่ระบบหลังบ้านเพื่อจัดการข้อสอบและคุมสอบ"
-                : choosing
-                  ? "ขั้นที่ 1: เลือกสาขาของคุณ"
-                  : "เข้าสู่ระบบด้วยรหัสนักศึกษาและรหัสเข้าสอบที่ได้รับจากอาจารย์"}
+                : "เข้าสู่ระบบด้วยรหัสนักศึกษาและรหัสเข้าสอบที่ได้รับจากอาจารย์"}
             </p>
-
-            {/* Step 1 for students: the programme, as two big buttons */}
-            {choosing && (
-              <div className="grid grid-cols-2 gap-3">
-                {programs!.map((p) => {
-                  const t = programTheme(p.code);
-                  return (
-                    <button
-                      key={p.code}
-                      type="button"
-                      onClick={() => {
-                        setProgram(p.code);
-                        setError(null);
-                      }}
-                      className="group relative overflow-hidden rounded-2xl border-2 p-4 text-center transition-transform hover:-translate-y-1 active:translate-y-0"
-                      style={{
-                        borderColor: `${t.accent}aa`,
-                        background: `linear-gradient(160deg, ${t.from}33, ${t.to}66), #0d050c`,
-                        boxShadow: `0 0 22px ${t.accent}33, inset 0 1px 0 rgba(255,255,255,0.15)`,
-                      }}
-                    >
-                      <span className="material-symbols-outlined text-[40px]" style={{ color: t.accent }}>
-                        {t.icon}
-                      </span>
-                      <span
-                        className="block font-display text-4xl font-black italic tracking-wider text-white"
-                        style={{ textShadow: `0 2px 0 #000, 0 0 18px ${t.accent}` }}
-                      >
-                        {p.code}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Step 2: the chosen programme stays on top of the form */}
-            {!teacherMode && program && (
-              <div
-                className="flex items-center justify-between gap-3 rounded-xl border-2 px-4 py-2.5"
-                style={{ borderColor: `${theme.accent}99`, background: `linear-gradient(90deg, ${theme.from}40, ${theme.to}55)` }}
-              >
-                <span className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-2xl" style={{ color: theme.accent }}>
-                    {theme.icon}
-                  </span>
-                  <span>
-                    <span className="block text-[11px] text-white/60">สาขาที่เลือก</span>
-                    <span className="block font-display text-2xl font-black italic leading-none text-white">{program}</span>
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProgram(null);
-                    setError(null);
-                  }}
-                  className="rounded-lg border border-white/20 bg-black/30 px-3 py-1.5 text-xs text-white/80 hover:bg-black/50"
-                >
-                  เปลี่ยนสาขา
-                </button>
-              </div>
-            )}
 
             {searchParams.get("expired") && (
               <p className="flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 p-2.5 text-xs text-amber-200">
@@ -308,7 +230,7 @@ function LoginForm() {
                   </span>
                 </label>
               </div>
-            ) : choosing ? null : (
+            ) : (
               <div className="space-y-4">
                 <label className="block space-y-1.5">
                   <span className="text-[13px] font-medium text-white/80">รหัสนักศึกษา</span>
@@ -349,12 +271,10 @@ function LoginForm() {
 
             {error && <div className="rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-xs font-medium text-red-300">{error}</div>}
 
-            {!choosing && (
-              <button type="submit" disabled={loading} className={GAME_BUTTON}>
-                {loading ? "กำลังเข้าสู่ระบบ..." : teacherMode ? "เข้าสู่ระบบหลังบ้าน" : program ? `เข้าสู่ระบบ ${program}` : "เข้าสู่ระบบ"}
-                <span className="material-symbols-outlined text-xl not-italic">play_arrow</span>
-              </button>
-            )}
+            <button type="submit" disabled={loading} className={GAME_BUTTON}>
+              {loading ? "กำลังเข้าสู่ระบบ..." : teacherMode ? "เข้าสู่ระบบหลังบ้าน" : "เข้าสู่ระบบ"}
+              <span className="material-symbols-outlined text-xl not-italic">play_arrow</span>
+            </button>
 
             <p className="flex items-center justify-center gap-1.5 pt-2 text-xs text-white/45">
               <span className="material-symbols-outlined text-base text-[#ffb36b]">verified_user</span>

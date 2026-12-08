@@ -85,8 +85,8 @@ export default function AnswerKeyPage() {
   return (
     <div className="space-y-6 pb-24">
       <div>
-        <Link href="/backoffice/monitor" className="inline-flex items-center gap-1 text-xs text-on-surface-variant hover:text-on-surface">
-          <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+        <Link href="/backoffice/monitor" className="flex w-fit items-center gap-1.5 rounded-xl border-2 border-primary/50 bg-primary/10 px-4 py-2 text-sm font-bold text-primary hover:bg-primary/20">
+          <span className="material-symbols-outlined text-xl">arrow_back</span>
           กลับไปหน้าคุมสอบ
         </Link>
         <h1 className="mt-2 text-xl font-bold text-on-surface">เฉลยและคำอธิบาย</h1>

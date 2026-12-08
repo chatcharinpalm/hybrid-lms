@@ -1,5 +1,6 @@
 "use client";
 
+import { RoomSelect } from "@/components/backoffice/RoomSelect";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -330,23 +331,12 @@ export default function LiveProctorPage() {
 
   // One room's wall fits a screen; a proctor usually watches the room in front of them.
   const roomTabs = rooms.length > 1 && (
-    <div className="flex items-center gap-1 rounded-xl border border-outline-variant/30 bg-surface-container p-1">
-      {["ALL", ...rooms].map((r) => {
-        const n = r === "ALL" ? data.students.length : data.students.filter((s) => s.section === r).length;
-        return (
-          <button
-            key={r}
-            type="button"
-            onClick={() => setRoom(r)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
-              room === r ? "bg-primary text-on-primary" : "text-on-surface-variant hover:text-on-surface"
-            }`}
-          >
-            {r === "ALL" ? "ทุกห้อง" : r} <span className="font-mono opacity-70">({n})</span>
-          </button>
-        );
-      })}
-    </div>
+    <RoomSelect
+      rooms={rooms}
+      value={room}
+      onChange={setRoom}
+      counts={(r) => (r === "ALL" ? data.students.length : data.students.filter((s) => s.section === r).length)}
+    />
   );
 
   // The record for the paperwork: exports the room tab currently chosen (or every room).
@@ -429,9 +419,9 @@ export default function LiveProctorPage() {
               router.push("/backoffice/monitor");
             }}
             title="กลับไปรายการข้อสอบ"
-            className="flex items-center gap-1 rounded-lg border border-outline-variant/40 bg-surface-container px-2.5 py-1 text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+            className="flex w-fit items-center gap-1.5 rounded-xl border-2 border-primary/50 bg-primary/10 px-4 py-2 text-sm font-bold text-primary hover:bg-primary/20"
           >
-            <span className="material-symbols-outlined text-base">arrow_back</span>
+            <span className="material-symbols-outlined text-xl">arrow_back</span>
             กลับ
           </button>
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-primary/10 text-primary border border-primary/30">
@@ -463,9 +453,9 @@ export default function LiveProctorPage() {
         <div>
           <Link
             href="/backoffice/monitor"
-            className="mb-2 inline-flex items-center gap-1 rounded-lg border border-outline-variant/40 bg-surface-container px-3 py-1.5 text-xs font-semibold text-on-surface-variant hover:text-on-surface"
+            className="mb-2 flex w-fit items-center gap-1.5 rounded-xl border-2 border-primary/50 bg-primary/10 px-4 py-2 text-sm font-bold text-primary hover:bg-primary/20"
           >
-            <span className="material-symbols-outlined text-base">arrow_back</span>
+            <span className="material-symbols-outlined text-xl">arrow_back</span>
             กลับไปรายการข้อสอบ
           </Link>
           <div className="flex items-center gap-2">

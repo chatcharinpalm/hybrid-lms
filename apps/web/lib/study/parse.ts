@@ -71,37 +71,62 @@ export function itemsToBlocks(items: StudyItem[]): DraftBlock[] {
   return items.map((i) => (i.kind === "text" ? { type: "text", text: i.text } : { type: "image", src: i.src, alt: "" }));
 }
 
-/** MC practice set: "N. question", choice lines "ก. … ข. …", then "เฉลย: ค.". */
+const LETTERS = ["ก", "ข", "ค", "ง", "จ"];
+/** A choice marker: "ก." "ก)" "(ก)" at the start, or after spaces inside a line. */
+const CHOICE_AT_START = /^\(?([ก-จ])[.)]\s*/;
+const CHOICE_SPLIT = /\s+(?=\(?[ก-จ][.)]\s*)/;
+
+/**
+ * MC practice set, read leniently:
+ * a question "1. …" / "1) …" / "ข้อ 1. …", choices "ก. …" / "ก) …" / "(ก) …" (one per line or several on a line),
+ * the key "เฉลย: ค" / "เฉลย ค." / "ตอบ ค", and an optional "คำอธิบาย: …" line after the key.
+ */
 export function quizQuestions(paras: string[]): DraftQuestion[] {
   const questions: DraftQuestion[] = [];
   let draft: { text: string; choices: { label: string; text: string }[] } | null = null;
-  const letters = ["ก", "ข", "ค", "ง", "จ", "ฉ", "ช", "ซ"];
+  let lastSaved: DraftQuestion | null = null;
   for (const para of paras) {
-    const answer = para.match(/^เฉลย:\s*([ก-ฮ])/);
+    // A new part ("ส่วนที่ 2 …") ends any question in progress.
+    if (/^ส่วนที่\s*\d/.test(para)) {
+      draft = null;
+      lastSaved = null;
+      continue;
+    }
+    const answer = para.match(/^(?:เฉลย|คำตอบ|ตอบ)\s*[:：.]?\s*\(?\s*([ก-จ])/);
     if (answer && draft) {
-      const answerIndex = letters.indexOf(answer[1]);
-      if (answerIndex >= 0 && answerIndex < draft.choices.length) {
-        questions.push({ ...draft, answerIndex, explanation: null });
+      const answerIndex = LETTERS.indexOf(answer[1]);
+      if (answerIndex >= 0 && answerIndex < draft.choices.length && draft.choices.length >= 2) {
+        lastSaved = { ...draft, answerIndex, explanation: null };
+        questions.push(lastSaved);
       }
       draft = null;
       continue;
     }
-    // Choice line(s): "ก. Byte ข. Bit" → split on the Thai letter markers.
-    if (draft && /^[ก-ง]\.\s/.test(para)) {
-      const parts = para.split(new RegExp(`\\s*(?=[${letters.join("")}]\\.\\s)`));
-      for (const part of parts) {
-        const c = part.match(/^([ก-ซ])\.\s*(.*)$/);
+    const explain = para.match(/^(?:คำอธิบาย|อธิบาย)\s*[:：]?\s*(.+)$/);
+    if (explain && !draft && lastSaved) {
+      lastSaved.explanation = lastSaved.explanation ? `${lastSaved.explanation} ${explain[1]}` : explain[1];
+      continue;
+    }
+    // Choice line(s): "ก. Byte  ข. Bit" → split on the Thai letter markers.
+    if (draft && CHOICE_AT_START.test(para)) {
+      for (const part of para.split(CHOICE_SPLIT)) {
+        const c = part.match(/^\(?([ก-จ])[.)]\s*(.*)$/);
         if (c) draft.choices.push({ label: `${c[1]}.`, text: c[2].trim() });
+        else if (draft.choices.length) draft.choices[draft.choices.length - 1].text += ` ${part.trim()}`;
       }
       continue;
     }
-    const q = para.match(/^(\d{1,2})\.\s*(.+)$/);
+    const q = para.match(/^(?:ข้อ\s*)?(\d{1,3})\s*[.)]\s*(.+)$/);
     if (q) {
       draft = { text: q[2], choices: [] };
+      lastSaved = null;
       continue;
     }
-    // Continuation of a question that wraps onto the next line.
-    if (draft && draft.choices.length === 0) draft.text += " " + para;
+    if (draft) {
+      // A question that wraps onto the next line, or a long choice that does.
+      if (draft.choices.length === 0) draft.text += " " + para;
+      else draft.choices[draft.choices.length - 1].text += " " + para;
+    }
   }
   return questions;
 }

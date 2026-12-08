@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { RoomSelect } from "@/components/backoffice/RoomSelect";
 
 interface RosterStudent {
   id: string;
@@ -32,6 +33,9 @@ export default function StudentsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [printMode, setPrintMode] = useState<PrintMode>(null);
   const [search, setSearch] = useState("");
+  // Renaming the room in view (e.g. adding the intake year).
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await apiFetch<Roster>("/api/students/roster");
@@ -92,6 +96,28 @@ export default function StudentsPage() {
     }
   };
 
+  const rename = async () => {
+    if (!current || renaming === null) return;
+    const to = renaming.trim().replace(/\s+/g, " ");
+    if (!to || to === current.name) return setRenaming(null);
+    setBusy(true);
+    setRenameError(null);
+    try {
+      const r = await apiFetch<{ students: number; exams: number; name: string }>("/api/students/sections/rename", {
+        method: "POST",
+        body: JSON.stringify({ from: current.name, to }),
+      });
+      setRenaming(null);
+      setSection(r.name);
+      flash(`เปลี่ยนชื่อห้อง ${current.name} → ${r.name} แล้ว (นักศึกษา ${r.students} คน · ชุดข้อสอบ ${r.exams} ชุด)`);
+      await load();
+    } catch (e) {
+      setRenameError(e instanceof Error ? e.message : "เปลี่ยนชื่อไม่สำเร็จ");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const btn =
     "flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-40";
 
@@ -139,6 +165,14 @@ export default function StudentsPage() {
           </div>
         </div>
 
+        {renameError && (
+          <p className="rounded-xl border border-error/40 bg-error/10 p-3 text-xs text-error">{renameError}</p>
+        )}
+        {renaming !== null && (
+          <p className="text-xs text-on-surface-variant">
+            ตัวอย่าง: <b className="text-on-surface">{current?.name} 69</b> · คำแรก (สาขา) ต้องเหมือนเดิม · เปลี่ยนให้ทั้งนักศึกษาในห้องและชุดข้อสอบที่กำหนดห้องนี้ไว้
+          </p>
+        )}
         {notice && (
           <div className="flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-xs text-on-surface">
             <span className="material-symbols-outlined text-sm text-primary">info</span>
@@ -147,20 +181,55 @@ export default function StudentsPage() {
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl border border-outline-variant/30 bg-surface-container p-1">
-            {roster?.sections.map((s) => (
+          {roster && section && (
+            <RoomSelect
+              rooms={roster.sections.map((s) => s.name)}
+              value={section}
+              onChange={(r) => {
+                setSection(r);
+                setRenaming(null);
+                setRenameError(null);
+              }}
+              counts={(r) => roster.sections.find((s) => s.name === r)?.students.length ?? 0}
+              allowAll={false}
+            />
+          )}
+          {current &&
+            (renaming === null ? (
               <button
-                key={s.name}
                 type="button"
-                onClick={() => setSection(s.name)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                  section === s.name ? "bg-primary text-on-primary" : "text-on-surface-variant hover:text-on-surface"
-                }`}
+                onClick={() => setRenaming(current.name)}
+                title="เช่น เติมปีการศึกษาท้ายชื่อ เพื่อแยกรุ่นแต่ละปี"
+                className={`${btn} border-outline-variant/40 bg-surface-container text-on-surface hover:border-primary hover:text-primary`}
               >
-                {s.name} <span className="font-mono opacity-70">({s.students.length})</span>
+                <span className="material-symbols-outlined text-sm">edit</span>
+                แก้ไขชื่อห้อง
               </button>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  rename();
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <input
+                  autoFocus
+                  value={renaming}
+                  onChange={(e) => setRenaming(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
+                  aria-label="ชื่อห้องใหม่"
+                  className="w-56 rounded-xl border border-primary bg-surface-container-lowest px-3 py-2 text-sm font-semibold text-on-surface focus:outline-none"
+                />
+                <button type="submit" disabled={busy} className={`${btn} border-primary bg-primary text-on-primary`}>
+                  <span className="material-symbols-outlined text-sm">check</span>
+                  บันทึก
+                </button>
+                <button type="button" onClick={() => setRenaming(null)} className={`${btn} border-outline-variant/40 text-on-surface-variant`}>
+                  ยกเลิก
+                </button>
+              </form>
             ))}
-          </div>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}

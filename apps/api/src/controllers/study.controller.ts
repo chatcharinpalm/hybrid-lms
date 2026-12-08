@@ -2,19 +2,24 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { prisma } from "../prisma";
 import { StudyStorageError, uploadStudyMedia } from "../services/studyStorage";
+import { env } from "../env";
 
 // Review lessons: students read them any time. Nothing here starts a timer or
 // locks anything; the exam system (Exam, ExamAttempt) is separate and untouched.
 
 const blockSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string().max(20000) }),
-  // A picture is either a picture link (https) or the picture itself as a data URL, kept inside the content.
+  // A picture is a link (https, or a picture kept by this site under /api/study/media/<id>)
+  // or the picture itself as a data URL, kept inside the content.
   z.object({
     type: z.literal("image"),
     url: z
       .string()
       .max(4_000_000)
-      .refine((u) => /^(https?:\/\/|data:image\/)/.test(u), "Picture must be a link or an image data URL"),
+      .refine(
+        (u) => /^(https?:\/\/|data:image\/|\/api\/study\/media\/[0-9a-f-]{36}$)/i.test(u),
+        "Picture must be a link or an image data URL"
+      ),
     alt: z.string().max(300).optional(),
   }),
 ]);
@@ -99,6 +104,9 @@ export async function listChapters(req: Request, res: Response) {
       title: true,
       published: true,
       _count: { select: { sections: true, questions: true, worksheets: true } },
+      // The course outline (titles only) for the course page and the lesson sidebar.
+      sections: { orderBy: { order: "asc" }, select: { id: true, title: true } },
+      worksheets: { orderBy: { order: "asc" }, select: { id: true, title: true } },
     },
   });
   return res.json(chapters);
@@ -231,6 +239,14 @@ export async function uploadMedia(req: Request, res: Response) {
   if (!req.file.mimetype.startsWith("image/")) {
     return res.status(400).json({ error: "Only image files can be uploaded here" });
   }
+  // Without Supabase Storage the picture is kept in the database and served by getMedia.
+  if (!env.supabase.url || !env.supabase.serviceKey) {
+    const media = await prisma.studyMedia.create({
+      data: { mimeType: req.file.mimetype, size: req.file.size, data: req.file.buffer },
+      select: { id: true },
+    });
+    return res.status(201).json({ url: `/api/study/media/${media.id}` });
+  }
   try {
     const url = await uploadStudyMedia(req.file.buffer, req.file.mimetype, req.file.originalname, "lessons");
     return res.status(201).json({ url });
@@ -240,4 +256,17 @@ export async function uploadMedia(req: Request, res: Response) {
     }
     throw err;
   }
+}
+
+/** A lesson picture kept in the database. Public (an <img> sends no token); ids are random UUIDs. */
+export async function getMedia(req: Request, res: Response) {
+  const id = String(req.params.mediaId);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(404).end();
+  const media = await prisma.studyMedia.findUnique({ where: { id } });
+  if (!media) return res.status(404).end();
+  res.setHeader("Content-Type", media.mimeType);
+  // A picture never changes under its id.
+  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  return res.send(Buffer.from(media.data));
 }

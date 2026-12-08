@@ -413,10 +413,12 @@ export async function saveAnswer(
     // Combined exams: only questions this attempt drew can be answered.
     const question = (await attemptQuestions(exam, attempt.randomSeed)).find((q) => q.id === questionId);
     if (!question) throw new ExamRuleError("Question not found");
-    // A blank may be changed until the paper is handed in, but not emptied.
-    if (question.type === "FILL_IN_BANK" && !payload.selectedOptionIds?.length) {
-      throw new ExamRuleError("ยังไม่ได้เลือกคำตอบ");
-    }
+  }
+
+  // An emptied answer (the student rubbed it out) removes the row, so it counts as unanswered everywhere.
+  if (!payload.selectedOptionIds?.length && !payload.textAnswer?.trim()) {
+    await prisma.examAnswer.deleteMany({ where: { attemptId: attempt.id, questionId } });
+    return;
   }
 
   const selectedOptionIds = JSON.stringify(payload.selectedOptionIds ?? []);

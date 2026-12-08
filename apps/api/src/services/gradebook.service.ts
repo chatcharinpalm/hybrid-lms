@@ -1,5 +1,6 @@
 import { prisma } from "../prisma";
 import { bySeat } from "../utils/roster";
+import { byChapter } from "../utils/chapterOrder";
 import { drawnCount } from "./draw";
 import { readSections } from "./examRooms";
 import { ExamRuleError } from "./examSession.service";
@@ -38,7 +39,7 @@ export async function getGradebook(courseId: string, actor: StaffActor) {
 
   // Chapter order, as the papers are numbered.
   const exams = examRows
-    .sort((a, b) => a.title.localeCompare(b.title, "th", { numeric: true }))
+    .sort(byChapter)
     .map(({ questions, drawJson, sections, ...e }) => ({
       ...e,
       totalQuestions: drawnCount(questions, drawJson),

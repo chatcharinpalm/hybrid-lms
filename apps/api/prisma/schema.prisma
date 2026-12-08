@@ -380,6 +380,16 @@ model ExamViolationLog {
 
 // Site-wide switches set from the back office, e.g. key "hiddenMenus" =
 // JSON string[] of student-portal menus to hide ("courses", "attendance").
+// A lesson picture kept in the database (used when Supabase Storage is not set up).
+// Saved one picture per request, so a chapter's content holds only short links.
+model StudyMedia {
+  id        String   @id @default(uuid())
+  mimeType  String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
 model SiteSetting {
   key       String   @id
   value     String   @db.Text // JSON-encoded

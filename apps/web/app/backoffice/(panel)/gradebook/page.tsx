@@ -3,10 +3,16 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { ENDED_REASON_TH } from "@/lib/exportExamExcel";
+import { TopScroll } from "@/components/ui/TopScroll";
+import { chapterNumber } from "@/lib/chapterOrder";
+import { RoomSelect } from "@/components/backoffice/RoomSelect";
 import { exportGradebookExcel, type Gradebook, type GradebookAttempt } from "@/lib/exportGradebookExcel";
 
 const COURSE_KEY = "backoffice.gradebook.course";
-const shortTitle = (t: string) => t.match(/บทที่\s*\d+/)?.[0] ?? (t.length > 18 ? `${t.slice(0, 18)}…` : t);
+const shortTitle = (t: string) => {
+  const n = chapterNumber(t);
+  return n !== null ? `บทที่ ${n}` : t.length > 18 ? `${t.slice(0, 18)}…` : t;
+};
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "-";
 
@@ -153,20 +159,7 @@ export default function GradebookPage() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-xl border border-outline-variant/30 bg-surface-container p-1">
-              {["ALL", ...rooms].map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setRoom(r)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    room === r ? "bg-primary text-on-primary" : "text-on-surface-variant hover:text-on-surface"
-                  }`}
-                >
-                  {r === "ALL" ? "ทุกห้อง" : r}
-                </button>
-              ))}
-            </div>
+            <RoomSelect rooms={rooms} value={room} onChange={setRoom} counts={(r) => (book.students ?? []).filter((s) => r === "ALL" || (s.section ?? "ไม่ระบุห้อง") === r).length} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -184,7 +177,7 @@ export default function GradebookPage() {
           {book.exams.length === 0 ? (
             <p className="text-sm text-on-surface-variant">รายวิชานี้ยังไม่มีแบบทดสอบ</p>
           ) : (
-            <div className="overflow-auto rounded-xl border border-outline-variant/30 bg-surface-container">
+            <TopScroll className="max-h-[75vh] overflow-auto rounded-xl border border-outline-variant/30 bg-surface-container">
               <table className="w-full border-collapse text-xs">
                 <thead className="sticky top-0 z-10 bg-surface-container-high">
                   <tr className="text-on-surface-variant">
@@ -271,7 +264,7 @@ export default function GradebookPage() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </TopScroll>
           )}
         </>
       )}

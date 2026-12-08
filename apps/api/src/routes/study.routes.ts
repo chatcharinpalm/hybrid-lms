@@ -8,6 +8,9 @@ const memoryUpload = multer({ storage: multer.memoryStorage(), limits: { fileSiz
 
 export const studyRouter = Router();
 
+// Lesson pictures load in <img> tags, which carry no token.
+studyRouter.get("/media/:mediaId", study.getMedia);
+
 // Every study route needs a login: students must be enrolled, staff see their own courses.
 studyRouter.use(requireAuth);
 

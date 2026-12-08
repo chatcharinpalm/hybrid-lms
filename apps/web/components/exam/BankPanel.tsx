@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 export interface BankEntry {
   code: string;
   label: string;
-  /** Already given as the answer to another blank (faded, still choosable). */
+  /** Struck out by the student's own pencil mark (faded, still choosable). */
   used?: boolean;
 }
 
@@ -56,6 +56,8 @@ export function BankPanel({
   selectedCode,
   onPick,
   onClose,
+  onToggleStrike,
+  onClear,
   title,
   offset = 0,
 }: {
@@ -69,6 +71,10 @@ export function BankPanel({
   selectedCode: string | null;
   onPick: (code: string) => void;
   onClose: () => void;
+  /** The student's own strike-out of an entry (and undoing it). */
+  onToggleStrike?: (code: string) => void;
+  /** Rubs out the open blank's answer; absent when it has none. */
+  onClear?: () => void;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -129,13 +135,23 @@ export function BankPanel({
           <span className="text-black/60">
             {questionLabel ? (
               <>
-                {" "}— กำลังตอบ <b className="text-blue-800">{questionLabel}</b> แตะตัวเลือกเพื่อเติม (เปลี่ยนได้ตลอด)
+                {" "}— กำลังตอบ <b className="text-blue-800">{questionLabel}</b> แตะตัวเลือกเพื่อเติม · แตะ <s>ขีด</s> เพื่อขีดฆ่าเอง
               </>
             ) : (
-              " — แตะช่องว่างในข้อสอบก่อน แล้วเลือกจากแผ่นนี้"
+              " — แตะช่องว่างในข้อสอบก่อน แล้วเลือกจากแผ่นนี้ · แตะ ขีด เพื่อขีดฆ่าเอง"
             )}
           </span>
         </p>
+        {onClear && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-red-700/40 px-2 text-sm text-red-700 hover:bg-red-50"
+          >
+            <span className="material-symbols-outlined text-lg">ink_eraser</span>
+            ลบคำตอบ{questionLabel ? ` ${questionLabel}` : ""}
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -166,23 +182,40 @@ export function BankPanel({
             {entries.map((e) => {
               const selected = e.code === selectedCode;
               return (
-                <button
+                <div
                   key={e.code}
-                  type="button"
-                  disabled={!questionLabel}
-                  onClick={() => {
-                    onPick(e.code);
-                    if (!isWide()) onClose();
-                  }}
-                  className={`grid grid-cols-[3.7em_1fr] border-b border-r border-black text-left transition-colors disabled:cursor-default ${
-                    selected ? "bg-blue-700 text-white" : e.used ? "text-black/35 enabled:hover:bg-blue-50" : "enabled:hover:bg-blue-50"
+                  className={`flex border-b border-r border-black transition-colors ${
+                    selected ? "bg-blue-700 text-white" : e.used ? "text-black/35" : ""
                   }`}
                 >
-                  <b className={`flex items-center justify-center border-r border-black px-0.5 py-0.5 text-[0.92em] ${selected ? "text-white" : "text-blue-900"}`}>
-                    [{e.code}]
-                  </b>
-                  <span className={`px-1.5 py-0.5 ${e.used && !selected ? "line-through decoration-black/25" : ""}`}>{e.label}</span>
-                </button>
+                  <button
+                    type="button"
+                    disabled={!questionLabel}
+                    onClick={() => {
+                      onPick(e.code);
+                      if (!isWide()) onClose();
+                    }}
+                    className={`grid min-w-0 flex-1 grid-cols-[3.7em_1fr] text-left disabled:cursor-default ${selected ? "" : "enabled:hover:bg-blue-50"}`}
+                  >
+                    <b className={`flex items-center justify-center border-r border-black px-0.5 py-0.5 text-[0.92em] ${selected ? "text-white" : "text-blue-900"}`}>
+                      [{e.code}]
+                    </b>
+                    <span className={`px-1.5 py-0.5 ${e.used && !selected ? "line-through decoration-red-700/70 decoration-2" : ""}`}>{e.label}</span>
+                  </button>
+                  {onToggleStrike && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleStrike(e.code)}
+                      title={e.used ? "ยกเลิกการขีดฆ่า" : "ขีดฆ่าตัวเลือกนี้"}
+                      aria-label={e.used ? `ยกเลิกการขีดฆ่า ${e.code}` : `ขีดฆ่า ${e.code}`}
+                      className={`flex w-[2.2em] shrink-0 items-center justify-center border-l border-black/30 text-[0.8em] ${
+                        selected ? "text-white/80 hover:bg-white/10" : e.used ? "bg-red-50 text-red-700" : "text-black/45 hover:bg-red-50 hover:text-red-700"
+                      }`}
+                    >
+                      {e.used ? <span className="material-symbols-outlined text-[1.25em]">undo</span> : <s>ขีด</s>}
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>

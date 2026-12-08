@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "../prisma";
 import { bySeat, generateAccessCode } from "../utils/roster";
-import { programOf } from "../services/examRooms";
+import { programOf, readSections, writeSections } from "../services/examRooms";
 
 /**
  * The class lists, one per room, ก–ฮ — with each student's access code, for
@@ -92,4 +92,50 @@ export async function regenerateSectionCodes(req: Request, res: Response) {
     },
   });
   return res.json({ count: students.length });
+}
+
+/**
+ * Renames a room, e.g. "CED 1 DE-RA" → "CED 1 DE-RA 69", so next year's intake of the same
+ * programme is not mixed up with this year's. Moves every student of the room and every exam
+ * set for it to the new name in one go. The first word (the programme) must stay the same.
+ */
+export async function renameSection(req: Request, res: Response) {
+  const body = z
+    .object({ from: z.string().trim().min(1).max(64), to: z.string().trim().min(1).max(64) })
+    .parse(req.body);
+  const to = body.to.replace(/\s+/g, " ");
+  if (to === body.from) return res.json({ students: 0, exams: 0, name: to });
+  if (programOf(to) !== programOf(body.from)) {
+    return res.status(400).json({ error: `คำแรกต้องเป็นสาขาเดิม (${programOf(body.from)}) เพื่อให้นักศึกษายังอยู่สาขาเดิม` });
+  }
+  const [has, taken] = await Promise.all([
+    prisma.user.count({ where: { role: "STUDENT", section: body.from } }),
+    prisma.user.count({ where: { role: "STUDENT", section: to } }),
+  ]);
+  if (!has) return res.status(404).json({ error: "ไม่พบห้องนี้" });
+  if (taken) return res.status(409).json({ error: `มีห้องชื่อ "${to}" อยู่แล้ว ตั้งชื่ออื่นเพื่อไม่ให้รายชื่อปนกัน` });
+
+  // Exams that name the room (its JSON list holds the quoted name).
+  const exams = await prisma.exam.findMany({
+    where: { sections: { contains: JSON.stringify(body.from) } },
+    select: { id: true, sections: true },
+  });
+  const result = await prisma.$transaction([
+    prisma.user.updateMany({ where: { role: "STUDENT", section: body.from }, data: { section: to } }),
+    ...exams.map((e) =>
+      prisma.exam.update({
+        where: { id: e.id },
+        data: { sections: writeSections((readSections(e.sections) ?? []).map((s) => (s === body.from ? to : s))) },
+      })
+    ),
+    prisma.auditLog.create({
+      data: {
+        actorId: req.user!.id,
+        action: "SECTION_RENAMED",
+        entity: "Section",
+        metadata: JSON.stringify({ from: body.from, to, exams: exams.length }),
+      },
+    }),
+  ]);
+  return res.json({ students: result[0].count, exams: exams.length, name: to });
 }

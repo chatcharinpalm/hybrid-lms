@@ -280,17 +280,30 @@ export function PaperExam({ paper, answers, onAnswerChange, onPageChange, onSubm
     return i >= 0 ? codeOf(q.options[i], i) : null;
   })();
 
-  // Entries already used in a confirmed answer fade in their section's bank
-  // (each question has its own option rows, so match by section and text: usedKey).
-  const usedLabels = useMemo(() => {
-    const used = new Set<string>();
-    questions.forEach((q, qi) => {
-      const id = answers[q.id]?.selectedOptionIds?.[0];
-      const o = id ? q.options.find((x) => x.id === id) : undefined;
-      if (o) used.add(usedKey(sectionOf.get(qi) ?? 0, o.label));
+  // Like a pencil on the printed bank: the student strikes entries out (and back in) by hand.
+  // Nothing is struck automatically. Kept per sitting in this browser so a reload keeps the marks.
+  const strikeKey = `exam-strikes:${paper.attemptId}`;
+  const [usedLabels, setStruck] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    try {
+      setStruck(new Set(JSON.parse(localStorage.getItem(strikeKey) ?? "[]")));
+    } catch {
+      // unreadable marks are simply dropped
+    }
+  }, [strikeKey]);
+  const toggleStrike = (sec: number, label: string) =>
+    setStruck((prev) => {
+      const next = new Set(prev);
+      const k = usedKey(sec, label);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      try {
+        localStorage.setItem(strikeKey, JSON.stringify([...next]));
+      } catch {
+        // storage full or blocked: the marks still work until reload
+      }
+      return next;
     });
-    return used;
-  }, [answers, questions, sectionOf]);
   // The bank shown in the panel: the open blank's section, else the one on the page in view.
   const panelSection = (() => {
     if (panelQuestionIndex >= 0) return sectionOf.get(panelQuestionIndex) ?? 0;
@@ -318,6 +331,7 @@ export function PaperExam({ paper, answers, onAnswerChange, onPageChange, onSubm
       paper={paper}
       sections={sections}
       usedLabels={usedLabels}
+      onToggleStrike={toggleStrike}
       questions={questions}
       answers={answers}
       measuring={measuring}
@@ -455,6 +469,15 @@ export function PaperExam({ paper, answers, onAnswerChange, onPageChange, onSubm
             if (!panel.questionId) return;
             answerWithCode(panel.questionId, code);
           }}
+          onToggleStrike={(code) => {
+            const i = sections[panelSection]?.codes.indexOf(code) ?? -1;
+            if (i >= 0) toggleStrike(panelSection, sections[panelSection].bank[i].label);
+          }}
+          onClear={
+            panel.questionId && panelSelected
+              ? () => onAnswerChange(panel.questionId!, { selectedOptionIds: [] })
+              : undefined
+          }
           onClose={() => setPanel(null)}
         />
       )}
@@ -563,8 +586,9 @@ interface BlockFlowProps {
   blocks: Block[];
   paper: ExamPaper;
   sections: Section[];
-  /** Entries already given as an answer (usedKey); faded in the table. */
+  /** Entries the student has struck out by hand (usedKey). */
   usedLabels: Set<string>;
+  onToggleStrike: (sec: number, label: string) => void;
   questions: ExamQuestion[];
   answers: AnswerMap;
   /** Measuring copy: every block tagged so its height can be read back. */
@@ -578,7 +602,7 @@ interface BlockFlowProps {
 const BANK_GRID = "grid grid-cols-[13%_20.33%_13%_20.33%_13%_20.34%]";
 
 /** Renders a run of blocks; consecutive bank rows share one table with a header row. */
-function BlockFlow({ blocks, paper, sections, usedLabels, questions, answers, measuring, activeBlank, onFocusBlank, onAnswerChange }: BlockFlowProps) {
+function BlockFlow({ blocks, paper, sections, usedLabels, onToggleStrike, questions, answers, measuring, activeBlank, onFocusBlank, onAnswerChange }: BlockFlowProps) {
   const out: React.ReactNode[] = [];
   const tag = (key: string) => (measuring ? { "data-block": key } : {});
   const longest = sections.map((s) => s.bank.reduce((l, o) => (o.label.length > l.length ? o.label : l), ""));
@@ -609,7 +633,13 @@ function BlockFlow({ blocks, paper, sections, usedLabels, questions, answers, me
               {[0, 1, 2].map((c) => {
                 const n = row * 3 + c;
                 return n < bank.length ? (
-                  <PairCells key={c} code={codes[n]} label={bank[n].label} used={usedLabels.has(usedKey(sec, bank[n].label))} />
+                  <PairCells
+                    key={c}
+                    code={codes[n]}
+                    label={bank[n].label}
+                    used={usedLabels.has(usedKey(sec, bank[n].label))}
+                    onToggle={measuring ? undefined : () => onToggleStrike(sec, bank[n].label)}
+                  />
                 ) : (
                   <EmptyPair key={c} />
                 );
@@ -688,12 +718,17 @@ function PairHeader() {
   );
 }
 
-function PairCells({ code, label, used }: { code: string; label: string; used: boolean }) {
-  const fade = used ? " text-black/30 line-through decoration-black/30" : "";
+/** A bank entry on the paper; tapping it strikes it out with a pencil line (tap again to undo). */
+function PairCells({ code, label, used, onToggle }: { code: string; label: string; used: boolean; onToggle?: () => void }) {
+  const fade = used ? " text-black/35 line-through decoration-red-700/70 decoration-2" : "";
+  const tap = onToggle
+    ? { role: "button", tabIndex: 0, title: used ? "แตะเพื่อยกเลิกการขีดฆ่า" : "แตะเพื่อขีดฆ่า", onClick: onToggle, onKeyDown: (e: React.KeyboardEvent) => e.key === "Enter" && onToggle() }
+    : {};
+  const hover = onToggle ? " cursor-pointer select-none hover:bg-black/[0.04]" : "";
   return (
     <>
-      <div className={`${cell} text-center text-[14.5px] font-bold${fade}`}>[{code}]</div>
-      <div className={`${cell}${fade}`}>{label}</div>
+      <div {...tap} className={`${cell} text-center text-[14.5px] font-bold${fade}${hover}`}>[{code}]</div>
+      <div {...tap} className={`${cell}${fade}${hover}`}>{label}</div>
     </>
   );
 }
@@ -764,6 +799,12 @@ function PaperQuestion({ number, question, selectedOptionId, active, readOnly, r
 
   const save = () => {
     if (chosen && matched !== savedIndex) onChange([chosen.id]);
+    // The blank was emptied by hand: the answer is rubbed out.
+    else if (text.trim() === "" && answered) onChange([]);
+  };
+  const rubOut = () => {
+    setText("");
+    onChange([]);
   };
 
   const [before, ...rest] = question.prompt.split(BLANK);
@@ -803,7 +844,20 @@ function PaperQuestion({ number, question, selectedOptionId, active, readOnly, r
         {!valid ? (
           <span className="text-red-600">ไม่มีรหัสนี้ในคลังตัวเลือก</span>
         ) : answered && matched === savedIndex ? (
-          <span className="text-emerald-700">✓ ตอบแล้ว (แตะช่องเพื่อเปลี่ยนคำตอบ)</span>
+          <>
+            <span className="text-emerald-700">✓ ตอบแล้ว (แตะช่องเพื่อเปลี่ยนคำตอบ)</span>
+            {!readOnly && (
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={rubOut}
+                className="inline-flex items-center gap-0.5 rounded border border-red-700/40 px-1.5 text-[13px] text-red-700 hover:bg-red-50"
+              >
+                <span className="material-symbols-outlined text-[15px]">ink_eraser</span>
+                ลบคำตอบ
+              </button>
+            )}
+          </>
         ) : null}
       </div>
     </div>

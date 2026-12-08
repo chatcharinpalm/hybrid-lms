@@ -14,19 +14,26 @@
   }
 }
 
+/* Scrollbars wide enough to grab and light enough to see on the dark pages. */
+* {
+  scrollbar-width: auto;
+  scrollbar-color: #8a6a7e #1d121d;
+}
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 12px;
+  height: 12px;
 }
 ::-webkit-scrollbar-track {
-  background: #0e080f;
+  background: #1d121d;
+  border-radius: 6px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #3a283a;
-  border-radius: 4px;
+  background: #8a6a7e;
+  border-radius: 6px;
+  border: 2px solid #1d121d;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #5a3d4f;
+  background: #e8562a;
 }
 
 /* ── Login sky (app/login, components/login/SunsetScene.tsx) ─────── */

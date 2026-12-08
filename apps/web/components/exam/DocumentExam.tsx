@@ -53,12 +53,32 @@ export function DocumentExam({ paper, answers, onAnswerChange, onPageChange, onS
 
   // The Option Bank as this student sees it (same order on every bank question).
   const bankQuestions = paper.questions.filter((q) => q.type === "FILL_IN_BANK");
-  const usedIds = new Set(bankQuestions.flatMap((q) => answers[q.id]?.selectedOptionIds ?? []));
-  const bank = (bankQuestions[0]?.options ?? []).map((o, i) => ({
-    code: o.code ?? String(i + 1),
-    label: o.label,
-    used: bankQuestions.some((q) => q.options.some((x) => x.code === o.code && usedIds.has(x.id))),
-  }));
+  // Strike-outs are the student's own pencil marks (nothing is struck automatically), kept per sitting in this browser.
+  const strikeKey = `exam-strikes:${paper.attemptId}`;
+  const [struck, setStruck] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    try {
+      setStruck(new Set(JSON.parse(localStorage.getItem(strikeKey) ?? "[]")));
+    } catch {
+      // unreadable marks are simply dropped
+    }
+  }, [strikeKey]);
+  const toggleStrike = (code: string) =>
+    setStruck((prev) => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      try {
+        localStorage.setItem(strikeKey, JSON.stringify([...next]));
+      } catch {
+        // storage blocked: marks last until reload
+      }
+      return next;
+    });
+  const bank = (bankQuestions[0]?.options ?? []).map((o, i) => {
+    const code = o.code ?? String(i + 1);
+    return { code, label: o.label, used: struck.has(code) };
+  });
 
   const inline = (block: QuestionBlock, id: string) => block.html.includes(`data-slot="${id}"`);
 
@@ -208,6 +228,7 @@ export function DocumentExam({ paper, answers, onAnswerChange, onPageChange, onS
       className={SHEET_TEXT}
       blocks={list}
       bank={bank}
+      onToggleStrike={toggleStrike}
       renderSlot={(id) => {
         const q = byId.get(id);
         if (!q) return null;
@@ -234,7 +255,10 @@ export function DocumentExam({ paper, answers, onAnswerChange, onPageChange, onS
                 chosen={answers[id]?.selectedOptionIds?.[0]}
                 label={(i) => (q.options.length === 2 && !block.marker ? "" : markerLabel(block.marker, i))}
                 pair={q.options.length === 2}
-                onPick={(optionId) => onAnswerChange(id, { selectedOptionIds: [optionId] })}
+                // Tapping the marked choice again rubs the mark out.
+                onPick={(optionId) =>
+                  onAnswerChange(id, { selectedOptionIds: answers[id]?.selectedOptionIds?.[0] === optionId ? [] : [optionId] })
+                }
               />
             );
           })
@@ -366,6 +390,8 @@ export function DocumentExam({ paper, answers, onAnswerChange, onPageChange, onS
             if (option) onAnswerChange(panelQuestion.id, { selectedOptionIds: [option.id] });
           }}
           onClose={() => setPanelFor(null)}
+          onToggleStrike={toggleStrike}
+          onClear={panelSelected ? () => onAnswerChange(panelQuestion.id, { selectedOptionIds: [] }) : undefined}
           offset={pair.offset}
         />
       )}
@@ -426,6 +452,7 @@ function Choices({
             <span className={on ? "font-semibold text-blue-900" : ""}>
               {label(i) ? `${label(i)} ` : ""}
               {o.label}
+              {on && <span className="ml-2 text-[0.75em] font-normal text-red-700/80">(แตะอีกครั้งเพื่อลบ)</span>}
             </span>
           </button>
         );
